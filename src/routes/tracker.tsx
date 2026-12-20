@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -17,7 +17,8 @@ import { Smooth, SMOOTH_LG, SMOOTH_MD, SMOOTH_SM } from "@/components/ui/smooth"
 import type { PublicTrackerIssue } from "@/lib/linear-sanitizer";
 import type { TrackerResponse } from "@/lib/linear";
 
-const POLL_INTERVAL_MS = 15_000;
+const POLL_INTERVAL_MS = 5 * 60 * 1000;
+const MANUAL_REFRESH_COOLDOWN_SEC = 10;
 
 type StatusFilter = "all" | "started" | "unstarted" | "completed";
 type GroupMode = "status" | "milestone";
@@ -25,11 +26,11 @@ type GroupMode = "status" | "milestone";
 export const Route = createFileRoute("/tracker")({ component: TrackerPage });
 
 const fadeUp = {
-  hidden: { opacity: 0, y: 12 },
+  hidden: { opacity: 0, y: 16 },
   show: (i: number) => ({
     opacity: 1,
     y: 0,
-    transition: { delay: i * 0.05, duration: 0.35, ease: "easeOut" as const },
+    transition: { delay: i * 0.07, duration: 0.4, ease: "easeOut" as const },
   }),
 };
 
@@ -244,8 +245,10 @@ function TrackerPage() {
   const [data, setData] = useState<TrackerResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [cooldownSec, setCooldownSec] = useState(0);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const lastFetchMsRef = useRef<number>(0);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -260,13 +263,38 @@ function TrackerPage() {
         forceRefresh ? "/api/tracker?refresh=1" : "/api/tracker",
         { cache: "no-store" },
       );
+      if (res.status === 429) {
+        let retryAfter = 30;
+        const headerVal = Number(res.headers.get("Retry-After"));
+        if (Number.isFinite(headerVal) && headerVal > 0) {
+          retryAfter = Math.ceil(headerVal);
+        }
+        try {
+          const body = (await res.json()) as { retryAfterSeconds?: number };
+          if (
+            typeof body.retryAfterSeconds === "number" &&
+            body.retryAfterSeconds > 0
+          ) {
+            retryAfter = Math.ceil(body.retryAfterSeconds);
+          }
+        } catch {
+          // Keep header/default retry value.
+        }
+        setCooldownSec(retryAfter);
+        return;
+      }
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
       }
       const json = (await res.json()) as TrackerResponse;
+      const fetchedNow = Date.now();
+      lastFetchMsRef.current = fetchedNow;
       setData(json);
       setFetchError(null);
-      setNowMs(Date.now());
+      setNowMs(fetchedNow);
+      if (forceRefresh) {
+        setCooldownSec(MANUAL_REFRESH_COOLDOWN_SEC);
+      }
     } catch (err) {
       setFetchError(
         err instanceof Error ? err.message : "Could not load tracker data",
@@ -276,6 +304,16 @@ function TrackerPage() {
       setRefreshing(false);
     }
   }, []);
+
+  const isCoolingDown = cooldownSec > 0;
+
+  useEffect(() => {
+    if (!isCoolingDown) return;
+    const timer = window.setInterval(() => {
+      setCooldownSec((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isCoolingDown]);
 
   useEffect(() => {
     void loadTracker(false);
@@ -291,7 +329,10 @@ function TrackerPage() {
     }, 1000);
 
     const onVisibility = () => {
-      if (document.visibilityState === "visible") {
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() - lastFetchMsRef.current >= POLL_INTERVAL_MS
+      ) {
         void loadTracker(false);
       }
     };
@@ -444,16 +485,16 @@ function TrackerPage() {
                 type="button"
                 cornerRadius={SMOOTH_SM}
                 onClick={() => void loadTracker(true)}
-                disabled={refreshing}
+                disabled={refreshing || cooldownSec > 0}
                 aria-label="Refresh tracker"
-                className="inline-flex items-center gap-1.5 h-8 px-3 bg-card text-[12px] font-semibold text-foreground hover:bg-secondary disabled:opacity-60 transition-colors"
+                className="inline-flex items-center gap-1.5 h-8 px-3 bg-card text-[12px] font-semibold text-foreground hover:bg-secondary disabled:opacity-60 transition-colors tabular-nums"
               >
                 <IconRefresh
                   size={14}
                   stroke={1.75}
                   className={refreshing ? "animate-spin" : ""}
                 />
-                Refresh
+                {cooldownSec > 0 ? `Wait ${cooldownSec}s` : "Refresh"}
               </Smooth>
             </div>
 
@@ -462,7 +503,7 @@ function TrackerPage() {
                 Updated {formatRelativeTime(data?.fetchedAt ?? null, nowMs)}
               </span>
               <span aria-hidden="true">·</span>
-              <span>Auto-refreshes every 15s</span>
+              <span>Auto-refreshes every 5m</span>
               {data?.cached && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -475,7 +516,7 @@ function TrackerPage() {
 
         {/* preview / error notices */}
         {data?.mode === "preview" && (
-          <motion.div initial="hidden" animate="show" custom={1} variants={fadeUp}>
+          <motion.div initial="hidden" animate="show" custom={0.75} variants={fadeUp}>
             <Smooth
               cornerRadius={SMOOTH_LG}
               className="bg-card p-4 border border-amber-500/25 flex items-start gap-3"
@@ -552,7 +593,7 @@ function TrackerPage() {
           className="space-y-3"
           initial="hidden"
           animate="show"
-          custom={1.5}
+          custom={1}
           variants={fadeUp}
         >
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -739,60 +780,98 @@ function TrackerPage() {
         </motion.div>
 
         {/* issue groups */}
-        {loading ? (
-          <div className="space-y-3">
-            {[0, 1, 2].map((idx) => (
+        <motion.div
+          initial="hidden"
+          animate="show"
+          custom={3}
+          variants={fadeUp}
+        >
+          {loading ? (
+            <div className="space-y-3" aria-busy="true" aria-label="Loading issues">
+              <div className="flex items-center gap-3">
+                <div className="h-4 w-24 rounded-full bg-card animate-pulse" />
+                <div className="h-4 w-7 rounded-full bg-card animate-pulse" />
+                <div className="h-px flex-1 bg-border/60" />
+              </div>
+              <div className="space-y-2.5">
+                {[0, 1, 2].map((idx) => (
+                  <Smooth
+                    key={idx}
+                    cornerRadius={SMOOTH_MD}
+                    className="bg-card p-4 space-y-2.5 animate-pulse"
+                  >
+                    <div className="flex items-center gap-2">
+                      <div className="h-3.5 w-14 rounded-full bg-secondary" />
+                      <div className="h-4 w-20 rounded-full bg-secondary" />
+                      <div className="h-4 w-14 rounded-full bg-secondary" />
+                    </div>
+                    <div className="h-4 w-3/4 rounded-full bg-secondary" />
+                    <div className="flex items-center gap-1.5 pt-0.5">
+                      <div className="h-4 w-28 rounded-full bg-secondary" />
+                      <div className="h-4 w-14 rounded-full bg-secondary" />
+                    </div>
+                  </Smooth>
+                ))}
+              </div>
+            </div>
+          ) : groupedIssues.length === 0 ? (
+            <motion.div
+              key="empty"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3, ease: "easeOut" }}
+            >
               <Smooth
-                key={idx}
-                cornerRadius={SMOOTH_MD}
-                className="bg-card h-24 animate-pulse"
-              />
-            ))}
-          </div>
-        ) : groupedIssues.length === 0 ? (
-          <Smooth
-            cornerRadius={SMOOTH_LG}
-            className="bg-card p-8 text-center space-y-2"
-          >
-            <p className="text-[14px] font-semibold text-foreground">
-              No matching issues
-            </p>
-            <p className="text-[13px] text-muted-foreground">
-              Try adjusting your search or filter selection.
-            </p>
-          </Smooth>
-        ) : (
-          <div className="space-y-7">
-            {groupedIssues.map(([groupTitle, issues]) => (
-              <section key={groupTitle} className="space-y-3">
-                <div className="flex items-center gap-3">
-                  <span className="text-[14px] font-bold text-foreground whitespace-nowrap">
-                    {groupTitle}
-                  </span>
-                  <span className="font-[family-name:var(--font-mono)] text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-full bg-card text-muted-foreground">
-                    {issues.length}
-                  </span>
-                  <div className="h-px flex-1 bg-border" />
-                </div>
+                cornerRadius={SMOOTH_LG}
+                className="bg-card p-8 text-center space-y-2"
+              >
+                <p className="text-[14px] font-semibold text-foreground">
+                  No matching issues
+                </p>
+                <p className="text-[13px] text-muted-foreground">
+                  Try adjusting your search or filter selection.
+                </p>
+              </Smooth>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="loaded"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3, ease: "easeOut" }}
+              className="space-y-7"
+            >
+              {groupedIssues.map(([groupTitle, issues]) => (
+                <section key={groupTitle} className="space-y-3">
+                  <div className="flex items-center gap-3">
+                    <span className="text-[14px] font-bold text-foreground whitespace-nowrap">
+                      {groupTitle}
+                    </span>
+                    <span className="font-[family-name:var(--font-mono)] text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-full bg-card text-muted-foreground">
+                      {issues.length}
+                    </span>
+                    <div className="h-px flex-1 bg-border" />
+                  </div>
 
-                <div className="space-y-2.5">
-                  {issues.map((issue) => (
-                    <IssueCard
-                      key={issue.identifier}
-                      issue={issue}
-                      expanded={expandedId === issue.identifier}
-                      onToggle={() =>
-                        setExpandedId((prev) =>
-                          prev === issue.identifier ? null : issue.identifier,
-                        )
-                      }
-                    />
-                  ))}
-                </div>
-              </section>
-            ))}
-          </div>
-        )}
+                  <div className="space-y-2.5">
+                    {issues.map((issue) => (
+                      <IssueCard
+                        key={issue.identifier}
+                        issue={issue}
+                        expanded={expandedId === issue.identifier}
+                        onToggle={() =>
+                          setExpandedId((prev) =>
+                            prev === issue.identifier ? null : issue.identifier,
+                          )
+                        }
+                      />
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </motion.div>
+          )}
+        </motion.div>
       </div>
     </OverviewContainer>
   );

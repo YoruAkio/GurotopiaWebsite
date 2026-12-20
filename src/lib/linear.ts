@@ -24,7 +24,8 @@ export interface TrackerResponse {
 }
 
 const LINEAR_GRAPHQL_URL = "https://api.linear.app/graphql";
-const CACHE_TTL_MS = 15_000;
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const MANUAL_REFRESH_COOLDOWN_MS = 30_000;
 const SETUP_HINT =
   "Add LINEAR_API_KEY to gurotopia-website/.dev.vars and restart the dev server to enable live Linear syncing.";
 
@@ -80,9 +81,11 @@ const ISSUES_QUERY = `
 interface CacheEntry {
   data: TrackerResponse;
   expiresAt: number;
+  fetchedAtMs: number;
 }
 
 const cache = new Map<string, CacheEntry>();
+const inFlight = new Map<string, Promise<TrackerResponse>>();
 
 function getLinearConfig(): {
   apiKey: string | undefined;
@@ -509,77 +512,98 @@ export async function fetchTrackerData(options?: {
     };
   }
 
-  try {
-    const res = await fetch(LINEAR_GRAPHQL_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: formatAuthHeader(apiKey),
-      },
-      body: JSON.stringify({
-        query: ISSUES_QUERY,
-        variables: { teamKey },
-      }),
-    });
-
-    if (!res.ok) {
-      throw new Error(`Linear API returned HTTP ${res.status}`);
-    }
-
-    const payload = (await res.json()) as LinearGraphQLResponse;
-    if (payload.errors && payload.errors.length > 0) {
-      throw new Error(payload.errors[0].message);
-    }
-
-    let nodes = payload.data?.issues?.nodes ?? [];
-    if (projectName) {
-      const target = projectName.toLowerCase();
-      nodes = nodes.filter((n) => n.project?.name.toLowerCase() === target);
-    }
-
-    const sanitized = nodes
-      .map(sanitizeLinearIssue)
-      .filter((issue): issue is PublicTrackerIssue => issue !== null);
-
-    const fresh = buildResponse(
-      {
-        mode: "live",
-        teamKey,
-        fetchedAt: new Date().toISOString(),
-        cached: false,
-      },
-      sanitized,
-    );
-
-    cache.set(cacheKey, {
-      data: fresh,
-      expiresAt: now + CACHE_TTL_MS,
-    });
-
-    return fresh;
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to fetch Linear issues";
-
-    if (existing && existing.data.mode === "live") {
-      return {
-        ...existing.data,
-        cached: true,
-        stale: true,
-        error: message,
-      };
-    }
-
-    return buildResponse(
-      {
-        mode: "error",
-        teamKey,
-        fetchedAt: new Date().toISOString(),
-        cached: false,
-        error: message,
-        setupHint: SETUP_HINT,
-      },
-      [],
-    );
+  if (forceRefresh && existing && now - existing.fetchedAtMs < MANUAL_REFRESH_COOLDOWN_MS) {
+    return {
+      ...existing.data,
+      cached: true,
+    };
   }
+
+  const activeRequest = inFlight.get(cacheKey);
+  if (activeRequest) {
+    return activeRequest;
+  }
+
+  const requestPromise = (async (): Promise<TrackerResponse> => {
+    try {
+      const res = await fetch(LINEAR_GRAPHQL_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: formatAuthHeader(apiKey),
+        },
+        body: JSON.stringify({
+          query: ISSUES_QUERY,
+          variables: { teamKey },
+        }),
+      });
+
+      if (!res.ok) {
+        throw new Error(`Linear API returned HTTP ${res.status}`);
+      }
+
+      const payload = (await res.json()) as LinearGraphQLResponse;
+      if (payload.errors && payload.errors.length > 0) {
+        throw new Error(payload.errors[0].message);
+      }
+
+      let nodes = payload.data?.issues?.nodes ?? [];
+      if (projectName) {
+        const target = projectName.toLowerCase();
+        nodes = nodes.filter((n) => n.project?.name.toLowerCase() === target);
+      }
+
+      const sanitized = nodes
+        .map(sanitizeLinearIssue)
+        .filter((issue): issue is PublicTrackerIssue => issue !== null);
+
+      const fetchedAtMs = Date.now();
+      const fresh = buildResponse(
+        {
+          mode: "live",
+          teamKey,
+          fetchedAt: new Date(fetchedAtMs).toISOString(),
+          cached: false,
+        },
+        sanitized,
+      );
+
+      cache.set(cacheKey, {
+        data: fresh,
+        fetchedAtMs,
+        expiresAt: fetchedAtMs + CACHE_TTL_MS,
+      });
+
+      return fresh;
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed to fetch Linear issues";
+
+      if (existing && existing.data.mode === "live") {
+        return {
+          ...existing.data,
+          cached: true,
+          stale: true,
+          error: message,
+        };
+      }
+
+      return buildResponse(
+        {
+          mode: "error",
+          teamKey,
+          fetchedAt: new Date().toISOString(),
+          cached: false,
+          error: message,
+          setupHint: SETUP_HINT,
+        },
+        [],
+      );
+    } finally {
+      inFlight.delete(cacheKey);
+    }
+  })();
+
+  inFlight.set(cacheKey, requestPromise);
+  return requestPromise;
 }
