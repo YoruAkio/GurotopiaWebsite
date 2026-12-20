@@ -4,6 +4,7 @@ import { useTheme } from "next-themes";
 import {
   IconHome,
   IconBook,
+  IconActivity,
   IconBrandWindows,
   IconBrandDebian,
   IconBrandApple,
@@ -25,6 +26,7 @@ const LOGO_URL =
 const navItems = [
   { to: "/", label: "Overview", icon: IconHome },
   { to: "/introduction", label: "Introduction", icon: IconBook },
+  { to: "/tracker", label: "Tracker", icon: IconActivity },
 ] as const;
 
 const guidesItems = [

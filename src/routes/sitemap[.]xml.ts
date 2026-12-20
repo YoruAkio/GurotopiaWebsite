@@ -15,6 +15,7 @@ export const Route = createFileRoute("/sitemap.xml")({
       GET: async () => {
         const entries = [
           `  <url><loc>${BASE_URL}/</loc><changefreq>weekly</changefreq><priority>1</priority></url>`,
+          `  <url><loc>${BASE_URL}/tracker</loc><changefreq>hourly</changefreq><priority>0.9</priority></url>`,
           ...getDocPaths().map(
             (path) =>
               `  <url><loc>${docUrl(path)}</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>`,

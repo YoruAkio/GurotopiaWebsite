@@ -79,7 +79,7 @@ function OverviewPage() {
 
   return (
     <OverviewContainer>
-      <div className="max-w-[720px] px-6 pt-14 pb-12 space-y-10 overflow-hidden">
+      <div className="max-w-[880px] px-6 pt-14 pb-12 space-y-10 overflow-hidden">
         {/* hero */}
         <motion.div className="space-y-6" initial="hidden" animate="show">
           <motion.div custom={0} variants={fadeUp}>

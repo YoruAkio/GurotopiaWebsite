@@ -14,7 +14,9 @@ import { Route as ConfigurationRouteImport } from './routes/configuration'
 import { Route as IntroductionRouteImport } from './routes/introduction'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as TrackerRouteImport } from './routes/tracker'
 import { Route as ApiSearchRouteImport } from './routes/api/search'
+import { Route as ApiTrackerRouteImport } from './routes/api/tracker'
 import { Route as FaqFormatNotAMemberOfStdRouteImport } from './routes/faq/format-not-a-member-of-std'
 import { Route as FaqOpensslHeaderMissingRouteImport } from './routes/faq/openssl-header-missing'
 import { Route as FaqSslCertificateErrorsRouteImport } from './routes/faq/ssl-certificate-errors'
@@ -47,9 +49,19 @@ const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TrackerRoute = TrackerRouteImport.update({
+  id: '/tracker',
+  path: '/tracker',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiSearchRoute = ApiSearchRouteImport.update({
   id: '/api/search',
   path: '/api/search',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTrackerRoute = ApiTrackerRouteImport.update({
+  id: '/api/tracker',
+  path: '/api/tracker',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FaqFormatNotAMemberOfStdRoute =
@@ -90,7 +102,9 @@ export interface FileRoutesByFullPath {
   '/introduction': typeof IntroductionRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/tracker': typeof TrackerRoute
   '/api/search': typeof ApiSearchRoute
+  '/api/tracker': typeof ApiTrackerRoute
   '/faq/format-not-a-member-of-std': typeof FaqFormatNotAMemberOfStdRoute
   '/faq/openssl-header-missing': typeof FaqOpensslHeaderMissingRoute
   '/faq/ssl-certificate-errors': typeof FaqSslCertificateErrorsRoute
@@ -104,7 +118,9 @@ export interface FileRoutesByTo {
   '/introduction': typeof IntroductionRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/tracker': typeof TrackerRoute
   '/api/search': typeof ApiSearchRoute
+  '/api/tracker': typeof ApiTrackerRoute
   '/faq/format-not-a-member-of-std': typeof FaqFormatNotAMemberOfStdRoute
   '/faq/openssl-header-missing': typeof FaqOpensslHeaderMissingRoute
   '/faq/ssl-certificate-errors': typeof FaqSslCertificateErrorsRoute
@@ -119,7 +135,9 @@ export interface FileRoutesById {
   '/introduction': typeof IntroductionRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/tracker': typeof TrackerRoute
   '/api/search': typeof ApiSearchRoute
+  '/api/tracker': typeof ApiTrackerRoute
   '/faq/format-not-a-member-of-std': typeof FaqFormatNotAMemberOfStdRoute
   '/faq/openssl-header-missing': typeof FaqOpensslHeaderMissingRoute
   '/faq/ssl-certificate-errors': typeof FaqSslCertificateErrorsRoute
@@ -135,7 +153,9 @@ export interface FileRouteTypes {
     | '/introduction'
     | '/robots.txt'
     | '/sitemap.xml'
+    | '/tracker'
     | '/api/search'
+    | '/api/tracker'
     | '/faq/format-not-a-member-of-std'
     | '/faq/openssl-header-missing'
     | '/faq/ssl-certificate-errors'
@@ -149,7 +169,9 @@ export interface FileRouteTypes {
     | '/introduction'
     | '/robots.txt'
     | '/sitemap.xml'
+    | '/tracker'
     | '/api/search'
+    | '/api/tracker'
     | '/faq/format-not-a-member-of-std'
     | '/faq/openssl-header-missing'
     | '/faq/ssl-certificate-errors'
@@ -163,7 +185,9 @@ export interface FileRouteTypes {
     | '/introduction'
     | '/robots.txt'
     | '/sitemap.xml'
+    | '/tracker'
     | '/api/search'
+    | '/api/tracker'
     | '/faq/format-not-a-member-of-std'
     | '/faq/openssl-header-missing'
     | '/faq/ssl-certificate-errors'
@@ -178,7 +202,9 @@ export interface RootRouteChildren {
   IntroductionRoute: typeof IntroductionRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  TrackerRoute: typeof TrackerRoute
   ApiSearchRoute: typeof ApiSearchRoute
+  ApiTrackerRoute: typeof ApiTrackerRoute
   FaqFormatNotAMemberOfStdRoute: typeof FaqFormatNotAMemberOfStdRoute
   FaqOpensslHeaderMissingRoute: typeof FaqOpensslHeaderMissingRoute
   FaqSslCertificateErrorsRoute: typeof FaqSslCertificateErrorsRoute
@@ -224,11 +250,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tracker': {
+      id: '/tracker'
+      path: '/tracker'
+      fullPath: '/tracker'
+      preLoaderRoute: typeof TrackerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/search': {
       id: '/api/search'
       path: '/api/search'
       fullPath: '/api/search'
       preLoaderRoute: typeof ApiSearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/tracker': {
+      id: '/api/tracker'
+      path: '/api/tracker'
+      fullPath: '/api/tracker'
+      preLoaderRoute: typeof ApiTrackerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/faq/format-not-a-member-of-std': {
@@ -282,7 +322,9 @@ const rootRouteChildren: RootRouteChildren = {
   IntroductionRoute: IntroductionRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  TrackerRoute: TrackerRoute,
   ApiSearchRoute: ApiSearchRoute,
+  ApiTrackerRoute: ApiTrackerRoute,
   FaqFormatNotAMemberOfStdRoute: FaqFormatNotAMemberOfStdRoute,
   FaqOpensslHeaderMissingRoute: FaqOpensslHeaderMissingRoute,
   FaqSslCertificateErrorsRoute: FaqSslCertificateErrorsRoute,

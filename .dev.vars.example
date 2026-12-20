@@ -1,0 +1,6 @@
+# Create a Personal API Key in Linear:
+# https://linear.app/gurotopia/settings/account/security
+LINEAR_API_KEY=lin_api_your_key_here
+LINEAR_TEAM_KEY=GUR
+# Optional: restrict to a single project name (defaults to all issues in team GUR)
+# LINEAR_PROJECT_NAME=Gurotopia

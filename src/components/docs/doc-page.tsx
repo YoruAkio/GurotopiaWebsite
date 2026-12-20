@@ -17,7 +17,7 @@ export function DocPage({ path }: DocPageProps) {
 
   return (
     <OverviewContainer>
-      <div className="max-w-[720px] px-6 pt-14 pb-12 space-y-10 overflow-hidden text-foreground">
+      <div className="max-w-[880px] px-6 pt-14 pb-12 space-y-10 overflow-hidden text-foreground">
         <div>
           <h1 className="text-[32px] leading-[1.15] font-bold tracking-tight mb-3 text-foreground">
             {title}
